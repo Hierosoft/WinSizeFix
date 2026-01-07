@@ -1,28 +1,30 @@
 import wx
 import platform
 
+# Conditional import for Windows only
+if platform.system() == 'Windows':
+    import win32gui
+    import win32con
+
 
 class DragCanvas(wx.Window):
     def __init__(self, parent, status_bar):
-        super().__init__(parent, style=wx.BORDER_SUNKEN)
+        # Use wx.FULL_REPAINT_ON_RESIZE to ensure the entire window is repainted on resize
+        super().__init__(
+            parent,
+            style=wx.BORDER_SUNKEN | wx.FULL_REPAINT_ON_RESIZE
+        )
         self.SetBackgroundColour(wx.WHITE)
         self.SetDoubleBuffered(True)
 
         self.status_bar = status_bar
-
         self.system = platform.system()
+        self.windows_support = (self.system == 'Windows')
 
-        if self.system == 'Windows':
-            try:
-                global win32gui, win32con
-                import win32gui
-                import win32con
-                self.windows_support = True
-            except ImportError:
-                self.windows_support = False
-                self.setStatus("Warning: pywin32 not installed – Windows features disabled")
+        if self.windows_support:
+            self.setStatus("Ready – drag to reposition/resize a window")
         else:
-            self.windows_support = False
+            self.setStatus(f"Window manipulation only supported on Windows (detected: {self.system})")
 
         self.Bind(wx.EVT_PAINT, self.on_paint)
         self.Bind(wx.EVT_LEFT_DOWN, self.on_left_down)
@@ -41,7 +43,6 @@ class DragCanvas(wx.Window):
         """Climb from any child hwnd to the top-level parent window"""
         if not hwnd or hwnd == 0:
             return None
-        # Climb using GetParent until we reach a window with no parent
         parent = win32gui.GetParent(hwnd)
         while parent != 0:
             hwnd = parent
@@ -49,19 +50,27 @@ class DragCanvas(wx.Window):
         return hwnd
 
     def on_paint(self, event):
-        dc = wx.PaintDC(self)
-        w, h = self.GetSize()
+        dc = wx.BufferedPaintDC(self)  # Use BufferedPaintDC for flicker-free painting
+        w, h = self.GetClientSize()
 
+        # Clear background explicitly (ensures no leftover artifacts on resize)
+        dc.SetBackground(wx.Brush(self.GetBackgroundColour()))
+        dc.Clear()
+
+        # Base dotted blue rounded rectangle (always drawn fresh)
         dc.SetPen(wx.Pen(wx.Colour(50, 50, 200), 3, wx.PENSTYLE_DOT_DASH))
         dc.SetBrush(wx.TRANSPARENT_BRUSH)
-        dc.DrawRoundedRectangle(20, 20, w - 40, h - 40, 10)
+        margin = 20
+        dc.DrawRoundedRectangle(margin, margin, w - 2*margin, h - 2*margin, 10)
 
+        # Instruction text
         dc.SetFont(wx.Font(14, wx.FONTFAMILY_DEFAULT, wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_BOLD))
         dc.SetTextForeground(wx.Colour(0, 0, 150))
         text = "Drag this to another window"
         tw, th = dc.GetTextExtent(text)
         dc.DrawText(text, (w - tw) // 2, (h - th) // 2 - 20)
 
+        # Outward arrows (always visible)
         dc.SetPen(wx.Pen(wx.BLACK, 2))
         cx, cy = w // 2, h // 2 + 20
         a = 15
@@ -76,6 +85,7 @@ class DragCanvas(wx.Window):
         dc.DrawLine(cx + a, cy, cx + a - 10, cy - 5)
         dc.DrawLine(cx + a, cy, cx + a - 10, cy + 5)
 
+        # Live crosshairs during drag
         if self.drag_started and self.cursor_pos:
             x, y = self.cursor_pos
             dc.SetPen(wx.Pen(wx.Colour(0, 120, 255), 2))
@@ -101,7 +111,7 @@ class DragCanvas(wx.Window):
             new_pos = event.GetPosition()
             if new_pos != self.cursor_pos:
                 self.cursor_pos = new_pos
-                self.Refresh()
+                self.Refresh()  # Full repaint – clean and reliable
 
     def on_left_up(self, event):
         if not self.drag_started:
@@ -114,35 +124,32 @@ class DragCanvas(wx.Window):
         if self.HasCapture():
             self.ReleaseMouse()
 
+        if not self.windows_support:
+            self.setStatus("Operation cancelled – not on Windows")
+            return
+
         mouse_pos = wx.GetMousePosition()
+        hwnd = win32gui.WindowFromPoint((mouse_pos.x, mouse_pos.y))
+        our_hwnd = self.GetHandle()
 
-        if self.system == 'Windows' and self.windows_support:
-            # Get the deepest window under the mouse
-            hwnd = win32gui.WindowFromPoint((mouse_pos.x, mouse_pos.y))
-            our_hwnd = self.GetHandle()
+        if hwnd and hwnd != our_hwnd and hwnd != 0:
+            target_hwnd = self.get_top_level_window(hwnd)
+            if target_hwnd and target_hwnd != our_hwnd:
+                screen_w, screen_h = wx.GetDisplaySize()
+                new_x = int(screen_w * 0.25)
+                new_y = int(screen_h * 0.25)
+                new_w = screen_w // 2
+                new_h = screen_h // 2
 
-            if hwnd and hwnd != our_hwnd and hwnd != 0:
-                # Climb to the top-level window
-                target_hwnd = self.get_top_level_window(hwnd)
+                win32gui.MoveWindow(target_hwnd, new_x, new_y, new_w, new_h, True)
+                win32gui.SetForegroundWindow(target_hwnd)
 
-                if target_hwnd and target_hwnd != our_hwnd:
-                    screen_w, screen_h = wx.GetDisplaySize()
-                    new_x = int(screen_w * 0.25)
-                    new_y = int(screen_h * 0.25)
-                    new_w = screen_w // 2
-                    new_h = screen_h // 2
+                title = win32gui.GetWindowText(target_hwnd)
+                title = title if title else "Untitled window"
+                self.setStatus(f"Success: Resized and moved '{title}'")
+                return
 
-                    win32gui.MoveWindow(target_hwnd, new_x, new_y, new_w, new_h, True)
-                    win32gui.SetForegroundWindow(target_hwnd)
-
-                    title = win32gui.GetWindowText(target_hwnd)
-                    title = title if title else "Untitled window"
-                    self.setStatus(f"Success: Resized and moved '{title}'")
-                    return
-
-            self.setStatus("No valid external top-level window detected")
-        else:
-            self.setStatus(f"Window manipulation not supported on {self.system}")
+        self.setStatus("No valid external top-level window detected")
 
     def on_capture_lost(self, event):
         self.drag_started = False
@@ -156,28 +163,58 @@ class DragCanvas(wx.Window):
 
 class MainFrame(wx.Frame):
     def __init__(self):
-        super().__init__(None, title="WinSizeFix", size=(450, 350))
+        super().__init__(None, title="WinSizeFix – Drag to Resize & Reposition", size=(500, 400))
 
         self.statusbar = self.CreateStatusBar(1)
         self.statusbar.SetStatusText("Ready")
 
         panel = wx.Panel(self)
-        sizer = wx.BoxSizer(wx.VERTICAL)
+        main_sizer = wx.BoxSizer(wx.VERTICAL)
 
-        instr = wx.StaticText(panel, label="Resize and center another application:")
+        # Instruction
+        instr = wx.StaticText(panel, label="Click and drag from the box below onto any other application window")
         instr.SetFont(wx.Font(12, wx.FONTFAMILY_DEFAULT, wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_BOLD))
-        sizer.Add(instr, 0, wx.ALL | wx.CENTER, 15)
+        main_sizer.Add(instr, 0, wx.ALL | wx.CENTER, 15)
 
+        # Canvas
         self.canvas = DragCanvas(panel, self.statusbar)
-        self.canvas.setStatus("")
-        sizer.Add(self.canvas, 1, wx.ALL | wx.EXPAND, 20)
+        main_sizer.Add(self.canvas, 1, wx.ALL | wx.EXPAND, 20)
 
-        panel.SetSizer(sizer)
+        # Button row
+        btn_sizer = wx.BoxSizer(wx.HORIZONTAL)
+
+        cascade_btn = wx.Button(panel, label="Cascade All Windows")
+        cascade_btn.SetToolTip("Arrange all top-level windows in a cascading overlap")
+        cascade_btn.Bind(wx.EVT_BUTTON, self.on_cascade_windows)
+        if not (platform.system() == 'Windows'):
+            cascade_btn.Disable()
+
+        btn_sizer.Add(cascade_btn, 0, wx.ALL, 10)
+        btn_sizer.AddStretchSpacer()
+
+        main_sizer.Add(btn_sizer, 0, wx.EXPAND)
+
+        panel.SetSizer(main_sizer)
         self.Center()
         self.Show()
 
+    def on_cascade_windows(self, event):
+        if platform.system() != 'Windows':
+            self.canvas.setStatus("CascadeWindows is only available on Windows")
+            return
 
-if __name__ == '__main__':
+        try:
+            win32gui.CascadeWindows(None, 0, None, None)
+            self.canvas.setStatus("All windows cascaded")
+        except Exception as e:
+            self.canvas.setStatus(f"Cascade failed: {str(e)}")
+
+
+def main():
     app = wx.App(False)
     frame = MainFrame()
     app.MainLoop()
+
+
+if __name__ == '__main__':
+    main()

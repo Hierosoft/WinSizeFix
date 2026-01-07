@@ -55,3 +55,20 @@ add a status bar and show messages there instead of in the console. Make a setSt
 It can move and resize Meld and Thunderbird, but dragging to Windows Explorer or Chromium results in "No valid external window detected".  Is there a way to deal with that?
 
 The script is called [winsizefix.py](http://winsizefix.py) in the root of the repo https://github.com/Hierosoft/WinSizeFix. Author Jake Gustafson <7557867+Poikilos@users.noreply.github.com>, Python 3.8 compatible or higher, requires pywin32 and wxPython (unless there is a way to only require pywin32 when using windows, but keep it as standard pyproject.toml notation).
+
+
+Add the main function. Add a button to call win32gui.CascadeWindows. Here is the signature:
+```
+def CascadeWindows(
+    hwndObject: _win32typing.PyHANDLE | int | None,
+    how: int,
+    rectObject: _win32typing.PyRECT | tuple[int, int, int, int] | int | None = None,
+    childrenObject: tuple[_win32typing.PyHANDLE | int, ...] | None = None,
+    /,
+)
+```
+- pasted from pywin32\win32\win32gui.pyi
+
+win32con has no attribute MDICASCADE
+
+win32gui.CascadeWindows(None, 0, None, None) works. Use that. Now lets fix a graphical glitch resizing the window. Multiple copies of the dotted blue outline are created and get partially erased. The outline is only intact when the application first launches. This is not an expensive draw, so focus on reliability rather than weird optimizations, just avoid flicker as much as possible.

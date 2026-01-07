@@ -1,6 +1,10 @@
 # WinSizeFix
 Fix the size of your window when it is too big for the screen or the title bar is above the screen and you can't click it because it is out of reach.
 
+Just drag the crosshairs to another window.
+
+There is also a "Cascade Windows" button (Microsoft removed the feature from Windows 11's GUI, but we can still call it).
+
 
 | Platform | Support Level | Requirements | Notes |
 | --- | --- | --- | --- |
