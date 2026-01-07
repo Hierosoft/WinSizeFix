@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "winsizefix"
+version = "0.1.0"
+description = "Drag crosshairs from this tool onto any other window to reposition and resize it to the top-left quarter (half screen size)."
+readme = "README.md"
+authors = [{name = "Jake Gustafson", email = "7557867+Poikilos@users.noreply.github.com"}]
+license = {text = "MIT"}
+requires-python = ">=3.8"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: Microsoft :: Windows",
+    "Topic :: Desktop Environment",
+    "Intended Audience :: End Users/Desktop",
+    "Development Status :: 4 - Beta",
+]
+keywords = ["window", "resize", "reposition", "drag", "utility", "wxpython"]
+
+dependencies = [
+    "wxPython>=4.2.0",
+    'pywin32>=300; platform_system == "Windows"',
+]
+
+[project.urls]
+Homepage = "https://github.com/Hierosoft/winsizefix"
+Repository = "https://github.com/Hierosoft/winsizefix"
+Issues = "https://github.com/Hierosoft/winsizefix/issues"
+
+[project.gui-scripts]
+winsizefix = "winsizefix:main"
